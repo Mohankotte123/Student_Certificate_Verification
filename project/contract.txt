@@ -1,0 +1,186 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract CertificateVerification {
+    address public owner; // Certificate Issuer
+
+    // Mapping to keep track of certificates issued to each student
+    mapping(address => string[]) private studentCertificates;
+
+    // Mapping to track all certificates with a unique ID
+    mapping(uint256 => string) public allCertificates;
+
+    // Counter for unique certificate IDs
+    uint256 private certificateCounter;a
+
+    // Event emitted when a certificate is issued
+    event CertificateIssued(address indexed student, string ipfsHash, string name, string courseName, uint256 timestamp);
+
+    // Modifier to restrict functions to the owner
+    modifier onlyOwner() {
+        require(msg.sender == owner, "Only the owner can perform this action");
+        _;
+    }
+
+    // Modifier to ensure the caller is the same as the student address provided or the owner
+    modifier onlyStudentOrOwner(address student) {
+        require(msg.sender == student || msg.sender == owner, "Caller is not authorized");
+        _;
+    }
+
+    // Constructor to set the contract deployer as the owner (Certificate Issuer)
+    constructor() {
+        owner = msg.sender;
+    }
+
+    /**
+     * @dev Function to issue a certificate to a student
+     * @param student The address of the student
+     * @param ipfsHash The IPFS hash of the certificate
+     * @param name The name of the certificate
+     * @param courseName The name of the course
+     */
+    function issueCertificate(address student, string memory ipfsHash, string memory name, string memory courseName) public onlyOwner {
+        require(student != address(0), "Invalid student address");
+        require(bytes(ipfsHash).length > 0, "IPFS hash cannot be empty");
+        require(bytes(name).length > 0, "Name cannot be empty");
+        require(bytes(courseName).length > 0, "Course name cannot be empty");
+
+        // Add the IPFS hash to the student's list of certificates
+        studentCertificates[student].push(ipfsHash);
+
+        // Add the certificate to the allCertificates mapping
+        certificateCounter++;
+        allCertificates[certificateCounter] = ipfsHash;
+
+        // Emit an event
+        emit CertificateIssued(student, ipfsHash, name, courseName, block.timestamp);
+    }
+
+    /**
+     * @dev Function to retrieve all certificates of a student
+     * @param student The address of the student
+     * @return An array of IPFS hashes representing the student's certificates
+     */
+    function getCertificates(address student) public view onlyStudentOrOwner(student) returns (string[] memory) {
+        require(student != address(0), "Invalid student address");
+        return studentCertificates[student];
+    }
+
+ /**
+     * @dev Function to check if a specific IPFS hash exists globally
+     * @param ipfsHash The IPFS hash to check
+     * @return True if the IPFS hash is found, false otherwise
+     */
+    function checkGlobalHash(string memory ipfsHash) public view returns (bool) {
+        require(bytes(ipfsHash).length > 0, "IPFS hash cannot be empty");
+
+        for (uint256 i = 1; i <= certificateCounter; i++) {
+            if (keccak256(abi.encodePacked(allCertificates[i])) == keccak256(abi.encodePacked(ipfsHash))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * @dev Function to get the total number of issued certificates
+     * @return The total number of certificates
+     */
+    function getTotalCertificates() public view returns (uint256) {
+        return certificateCounter;
+    }
+}
+
+
+
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract HealthcareSystem {
+    struct Patient {
+        string name;
+        uint256 age;
+        string sex;
+        string specialist;
+        bool isRegistered;
+    }
+    
+    struct Doctor {
+        string name;
+        uint256 age;
+        string sex;
+        string specialization;
+        bool isRegistered;
+    }
+    
+    mapping(address => Patient) public patients;
+    mapping(address => Doctor) public doctors;
+    mapping(address => string[]) public patientReports; // IPFS hashes of patient reports
+    
+    event PatientRegistered(address indexed patientAddress, string name);
+    event DoctorRegistered(address indexed doctorAddress, string name);
+    event HealthReportAdded(address indexed patientAddress, string reportHash);
+    
+    modifier onlyRegisteredPatient() {
+        require(patients[msg.sender].isRegistered, "Not a registered patient");
+        _;
+    }
+    
+    function registerPatient(
+        string memory _name,
+        uint256 _age,
+        string memory _sex,
+        string memory _specialist
+    ) public {
+        require(!patients[msg.sender].isRegistered, "Patient already registered");
+        require(!doctors[msg.sender].isRegistered, "Address already registered as doctor");
+        
+        patients[msg.sender] = Patient({
+            name: _name,
+            age: _age,
+            sex: _sex,
+            specialist: _specialist,
+            isRegistered: true
+        });
+        
+        emit PatientRegistered(msg.sender, _name);
+    }
+    
+    function registerDoctor(
+        string memory _name,
+        uint256 _age,
+        string memory _sex,
+        string memory _specialization
+    ) public {
+        require(!doctors[msg.sender].isRegistered, "Doctor already registered");
+        require(!patients[msg.sender].isRegistered, "Address already registered as patient");
+        
+        doctors[msg.sender] = Doctor({
+            name: _name,
+            age: _age,
+            sex: _sex,
+            specialization: _specialization,
+            isRegistered: true
+        });
+        
+        emit DoctorRegistered(msg.sender, _name);
+    }
+    
+    function addHealthReport(string memory _ipfsHash) public onlyRegisteredPatient {
+        patientReports[msg.sender].push(_ipfsHash);
+        emit HealthReportAdded(msg.sender, _ipfsHash);
+    }
+    
+    function getPatientReports() public view returns (string[] memory) {
+        return patientReports[msg.sender];
+    }
+    
+    function isRegisteredPatient(address _address) public view returns (bool) {
+        return patients[_address].isRegistered;
+    }
+    
+    function isRegisteredDoctor(address _address) public view returns (bool) {
+        return doctors[_address].isRegistered;
+    }
+}
